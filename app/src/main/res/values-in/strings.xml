@@ -137,6 +137,15 @@
     <string name="sort_last_read">Terakhir dibaca</string>
     <string name="sort_title">Judul A–Z</string>
     <string name="sort_added">Baru ditambahkan</string>
+    <string name="state_ongoing">Berjalan</string>
+    <string name="state_hiatus">Hiatus</string>
+    <string name="sort_newest">Terbaru</string>
+    <string name="sort_updated">Update terakhir</string>
+    <string name="sort_oldest">Terlama</string>
+    <string name="sort_rating">Rating</string>
+    <string name="genres">Genre</string>
+    <string name="all_genres">Semua genre</string>
+    <string name="genres_selected">%1$d genre</string>
     <string name="search_library">Cari di Library…</string>
     <string name="manage_collections">Kelola koleksi</string>
     <string name="collections">Koleksi</string>

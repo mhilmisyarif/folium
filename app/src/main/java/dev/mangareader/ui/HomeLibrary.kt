@@ -260,21 +260,21 @@ class LibraryFragment : Fragment() {
         val ctx = context ?: return
         val f = filter.value
         binding.filters.removeAllViews()
-        binding.filters.addView(dropdownChip(f.status?.let { ctx.statusName(it) } ?: getString(R.string.all_statuses), f.status != null) {
+        binding.filters.addView(ctx.dropdownChip(f.status?.let { ctx.statusName(it) } ?: getString(R.string.all_statuses), f.status != null) {
             val options = listOf<ReadingStatus?>(null) + ReadingStatus.entries
-            pick(options.map { s -> s?.let { ctx.statusName(it) } ?: getString(R.string.all_statuses) }) { i -> filter.update { it.copy(status = options[i]) } }
+            ctx.pick(options.map { s -> s?.let { ctx.statusName(it) } ?: getString(R.string.all_statuses) }) { i -> filter.update { it.copy(status = options[i]) } }
         })
         // Only types that occur in the Library (per source; see LibraryFilter.type).
         val types = rows.mapNotNull { typeOf(ctx, it) }.distinct().sorted()
         if (types.size > 1 || f.type != null) {
-            binding.filters.addView(dropdownChip(f.type?.let { ctx.contentTypeName(it) } ?: getString(R.string.all_types), f.type != null) {
+            binding.filters.addView(ctx.dropdownChip(f.type?.let { ctx.contentTypeName(it) } ?: getString(R.string.all_types), f.type != null) {
                 val options = listOf<String?>(null) + types
-                pick(options.map { t -> t?.let { ctx.contentTypeName(it) } ?: getString(R.string.all_types) }) { i -> filter.update { it.copy(type = options[i]) } }
+                ctx.pick(options.map { t -> t?.let { ctx.contentTypeName(it) } ?: getString(R.string.all_types) }) { i -> filter.update { it.copy(type = options[i]) } }
             })
         }
         val sorts = listOf(LibrarySort.LAST_READ to R.string.sort_last_read, LibrarySort.TITLE to R.string.sort_title, LibrarySort.ADDED to R.string.sort_added)
-        binding.filters.addView(dropdownChip(getString(sorts.first { it.first == f.sort }.second), false) {
-            pick(sorts.map { getString(it.second) }) { i ->
+        binding.filters.addView(ctx.dropdownChip(getString(sorts.first { it.first == f.sort }.second), false) {
+            ctx.pick(sorts.map { getString(it.second) }) { i ->
                 settings.edit().putString(KEY_SORT, sorts[i].first.name).apply()
                 filter.update { it.copy(sort = sorts[i].first) }
             }
@@ -285,22 +285,6 @@ class LibraryFragment : Fragment() {
         setChipDrawable(ChipDrawable.createFromAttributes(context, null, 0, R.style.Widget_App_Chip))
         text = title
         isCheckable = true
-    }
-
-    private fun dropdownChip(title: String, active: Boolean, onClick: () -> Unit) = Chip(requireContext()).apply {
-        setChipDrawable(ChipDrawable.createFromAttributes(context, null, 0, R.style.Widget_App_Chip))
-        text = title
-        isCheckable = active
-        isChecked = active
-        isCheckedIconVisible = false
-        isCloseIconVisible = true
-        setCloseIconResource(com.google.android.material.R.drawable.mtrl_dropdown_arrow)
-        setOnClickListener { isChecked = active; onClick() }
-        setOnCloseIconClickListener { onClick() }
-    }
-
-    private fun pick(options: List<String>, onPick: (Int) -> Unit) {
-        AlertDialog.Builder(requireContext()).setItems(options.toTypedArray()) { _, i -> onPick(i) }.show()
     }
 
     private fun itemActions(item: MangaItem) {

@@ -21,6 +21,12 @@ data class Manga(
 
 data class MangaChapter(val url: String, val name: String) : Serializable
 
+/** Names of Kotatsu's ContentType, MangaState and SortOrder, and genre titles; the first sort is the source's default. */
+class ListOptions(val types: List<String>, val states: List<String>, val sorts: List<String>, val genres: List<String>)
+
+/** Chosen [ListOptions]; null = all, or the default sort. A title matches with any of [genres]. */
+data class ListFilter(val type: String? = null, val state: String? = null, val sort: String? = null, val genres: Set<String> = emptySet())
+
 interface MangaParser {
     /** Stable id (Kotatsu MangaParserSource name); stored with favourites/history and domain overrides. */
     val id: String
@@ -40,8 +46,11 @@ interface MangaParser {
     /** Known mirrors offered in the domain dialog (first = default). */
     val domainPresets: List<String>
 
+    /** Choices [getList] accepts, for the source screen; null when the source has no filters in the app. */
+    val listOptions: ListOptions? get() = null
+
     /** [offset] = number of items already received; an empty list means no more items. */
-    suspend fun getList(offset: Int, query: String?): List<Manga>
+    suspend fun getList(offset: Int, query: String?, filter: ListFilter = ListFilter()): List<Manga>
     /** Returns [manga] with description/cover refreshed and [Manga.chapters] filled, newest first. */
     suspend fun getDetails(manga: Manga): Manga
     /** Titles the source itself relates to [manga] (Kotatsu: getRelatedManga); empty when it has none. */

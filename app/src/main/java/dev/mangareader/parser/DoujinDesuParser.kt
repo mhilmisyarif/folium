@@ -9,6 +9,7 @@ import org.jsoup.nodes.Document
 import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.config.ConfigKey
 import org.koitharu.kotatsu.parsers.core.PagedMangaParser
+import org.koitharu.kotatsu.parsers.model.ContentType
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaChapter
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
@@ -16,12 +17,14 @@ import org.koitharu.kotatsu.parsers.model.MangaListFilterCapabilities
 import org.koitharu.kotatsu.parsers.model.MangaListFilterOptions
 import org.koitharu.kotatsu.parsers.model.MangaPage
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
+import org.koitharu.kotatsu.parsers.model.MangaState
 import org.koitharu.kotatsu.parsers.model.MangaTag
 import org.koitharu.kotatsu.parsers.model.RATING_UNKNOWN
 import org.koitharu.kotatsu.parsers.model.SortOrder
 import org.koitharu.kotatsu.parsers.util.LinkResolver
 import org.koitharu.kotatsu.parsers.util.generateUid
 import java.util.EnumSet
+import java.util.Locale
 
 /**
  * Replaces the library's DOUJINDESU parser: the site became a client-rendered app, so its HTML is an empty shell.
@@ -30,15 +33,13 @@ import java.util.EnumSet
 class DoujinDesuParser(context: MangaLoaderContext) : PagedMangaParser(context, MangaParserSource.DOUJINDESU, pageSize = 24) {
 
     override val configKeyDomain = ConfigKey.Domain("doujin.desu.xxx")
-    override val availableSortOrders: Set<SortOrder> = EnumSet.of(SortOrder.UPDATED)
-    override val filterCapabilities = MangaListFilterCapabilities(isSearchSupported = true)
+    override val availableSortOrders: Set<SortOrder> = SORTS.keys
+    override val filterCapabilities = MangaListFilterCapabilities(isMultipleTagsSupported = true, isSearchSupported = true, isSearchWithFiltersSupported = true)
 
-    override suspend fun getFilterOptions() = MangaListFilterOptions()
+    override suspend fun getFilterOptions() = MangaListFilterOptions(availableTags = GENRES.mapTo(LinkedHashSet(), ::tag), availableContentTypes = TYPES, availableStates = STATES.keys)
 
     override suspend fun getListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> {
-        val url = "https://$domain/explore".toHttpUrl().newBuilder().addQueryParameter("page", page.toString())
-        filter.query?.let { url.addQueryParameter("search", it) }
-        return render(url.build().toString(), DoujinDesuPages.LIST_READY) { doc ->
+        return render(listUrl(domain, page, order, filter), DoujinDesuPages.LIST_READY) { doc ->
             DoujinDesuPages.list(doc).map { seed(it.url, it.title, it.cover) }
         }
     }
@@ -51,7 +52,7 @@ class DoujinDesuParser(context: MangaLoaderContext) : PagedMangaParser(context, 
                 coverUrl = d.cover ?: manga.coverUrl,
                 description = d.description ?: manga.description,
                 authors = d.authors.ifEmpty { manga.authors },
-                tags = d.tags.mapTo(LinkedHashSet()) { MangaTag(it, it.lowercase(), source) },
+                tags = d.tags.mapTo(LinkedHashSet(), ::tag),
                 chapters = d.chapters.map { (url, name) ->
                     MangaChapter(generateUid(url), name, 0f, 0, url, null, 0L, null, source)
                 },
@@ -89,6 +90,50 @@ class DoujinDesuParser(context: MangaLoaderContext) : PagedMangaParser(context, 
     private suspend fun <T> render(url: String, readyJs: String, parse: (Document) -> T): T {
         val html = (context as KotatsuContext).renderPage(url, readyJs) ?: context.requestBrowserAction(this, url)
         return withContext(Dispatchers.Default) { parse(Jsoup.parse(html, url)) }
+    }
+
+    companion object {
+        /** The site's `type` values are these names in lower case; it takes one at a time. */
+        val TYPES: Set<ContentType> = EnumSet.of(ContentType.MANGA, ContentType.MANHWA, ContentType.DOUJINSHI)
+
+        /** To the site's `status` and `sort` values; the first sort is the site's default. */
+        val STATES = mapOf(MangaState.ONGOING to "publishing", MangaState.FINISHED to "completed", MangaState.PAUSED to "hiatus")
+        val SORTS = linkedMapOf(
+            SortOrder.NEWEST to "newest",
+            SortOrder.UPDATED to "latest_chapter",
+            SortOrder.NEWEST_ASC to "oldest",
+            SortOrder.RATING to "rating",
+            SortOrder.ALPHABETICAL to "title_asc",
+        )
+
+        /** The site's genres, without its misspelt duplicates and without the ones that sexualise minors: keep those out. */
+        val GENRES: List<String> = (
+                "Ahegao|All The Way Through|Amputee|Anal|Anorexia|Apron|Artist CG|Aunt|Bald|Bestiality|Big Ass|Big Breast|" +
+                "Big Penis|Bike Shorts|Bikini|Birth|Bisexual|Blackmail|Blindfold|Bloomers|Blowjob|Body Swap|Bodysuit|" +
+                "Bondage|Business Suit|Cheating|Collar|Condom|Cousin|Crossdressing|Cunnilingus|DILF|Dark Skin|Daughter|" +
+                "Defloration|Demon|Demon Girl|Dick Growth|Double Penetration|Drugs|Drunk|Elf|Emotionless Sex|Exhibitionism|" +
+                "Eyepatch|Females Only|Femdom|Filming|Fingering|Foot|Footjob|Full Color|Furry|Futanari|Garter Belt|" +
+                "Gender Bender|Ghost|Glasses|Group|Guro|Gyaru|Hairy|Handjob|Harem|Horns|Huge Breast|Huge Penis|Humiliation|" +
+                "Impregnation|Incest|Inflation|Insect|Inseki|Inverted Nipples|Invisible|Kemomimi|Kimono|Lactation|Leotard|" +
+                "Lingerie|MILF|Maid|Males Only|Masturbation|Miko|Mind Break|Mind Control|Minigirl|Miniguy|Monster|" +
+                "Monster Girl|Mother|Multi-work Series|Muscle|Nakadashi|Necrophilia|Netorare|Niece|Nipple Fuck|Nurse|" +
+                "Old Man|Oyakodon|Paizuri|Pantyhose|Possession|Pregnant|Prostitution|Rape|Rimjob|Scat|Sex Toys|Shemale|" +
+                "Sister|Sleeping|Slime|Small Breast|Snuff|Sole Female|Sole Male|Stocking|Story Arc|Sumata|Sweating|" +
+                "Swimsuit|Tanlines|Teacher|Tentacles|Tomboy|Tomgirl|Torture|Twins|Twintails|Uncensored|Unusual Pupils|" +
+                "Virginity|Webtoon|Widow|X-Ray|Yandere|Yaoi|Yuri"
+            ).split('|')
+
+        fun tag(genre: String) = MangaTag(genre, genre.lowercase(Locale.ROOT).replace(' ', '-'), MangaParserSource.DOUJINDESU)
+
+        /** With several genres the site lists titles that have any of them. */
+        fun listUrl(domain: String, page: Int, order: SortOrder, filter: MangaListFilter): String {
+            val url = "https://$domain/explore".toHttpUrl().newBuilder().addQueryParameter("page", page.toString())
+            filter.query?.let { url.addQueryParameter("search", it) }
+            if (filter.tags.isNotEmpty()) url.addQueryParameter("genre", filter.tags.joinToString(",") { it.key })
+            filter.types.firstOrNull()?.let { url.addQueryParameter("type", it.name.lowercase(Locale.ROOT)) }
+            filter.states.firstOrNull()?.let { url.addQueryParameter("status", STATES.getValue(it)) }
+            return url.addQueryParameter("sort", SORTS.getValue(order)).build().toString()
+        }
     }
 }
 

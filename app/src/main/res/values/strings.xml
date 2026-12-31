@@ -139,6 +139,15 @@
     <string name="sort_last_read">Last read</string>
     <string name="sort_title">Title A–Z</string>
     <string name="sort_added">Recently added</string>
+    <string name="state_ongoing">Ongoing</string>
+    <string name="state_hiatus">Hiatus</string>
+    <string name="sort_newest">Newest</string>
+    <string name="sort_updated">Latest update</string>
+    <string name="sort_oldest">Oldest</string>
+    <string name="sort_rating">Rating</string>
+    <string name="genres">Genres</string>
+    <string name="all_genres">All genres</string>
+    <string name="genres_selected">%1$d genres</string>
     <string name="search_library">Search Library…</string>
     <string name="manage_collections">Manage collections</string>
     <string name="collections">Collections</string>
