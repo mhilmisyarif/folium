@@ -1,8 +1,13 @@
 package dev.mangareader.parser
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.koitharu.kotatsu.parsers.model.ContentType
+import org.koitharu.kotatsu.parsers.model.MangaListFilter
+import org.koitharu.kotatsu.parsers.model.MangaState
+import org.koitharu.kotatsu.parsers.model.SortOrder
 
 class DoujinDesuPagesTest {
     private fun doc(html: String) = Jsoup.parse(html, "https://doujin.desu.xxx/")
@@ -32,6 +37,20 @@ class DoujinDesuPagesTest {
         assertEquals(
             listOf("https://amz-ch.desu.pics/1%20%281%29.webp?a=1&b=2"),
             DoujinDesuPages.pages(doc("""<img alt="Page banner" src="https://ad/x.gif"><img alt="Page 1" src="https://amz-ch.desu.pics/1%20%281%29.webp?a=1&amp;b=2">""")),
+        )
+    }
+
+    @Test fun listUrl_combinesFilters() {
+        val filter = MangaListFilter(
+            query = "a b",
+            tags = linkedSetOf(DoujinDesuParser.tag("Full Color"), DoujinDesuParser.tag("X-Ray")),
+            types = setOf(ContentType.MANHWA),
+            states = setOf(MangaState.FINISHED),
+        )
+        val url = DoujinDesuParser.listUrl("doujin.desu.xxx", 2, SortOrder.UPDATED, filter).toHttpUrl()
+        assertEquals(
+            mapOf("page" to "2", "search" to "a b", "genre" to "full-color,x-ray", "type" to "manhwa", "status" to "completed", "sort" to "latest_chapter"),
+            url.queryParameterNames.associateWith { url.queryParameter(it) },
         )
     }
 }

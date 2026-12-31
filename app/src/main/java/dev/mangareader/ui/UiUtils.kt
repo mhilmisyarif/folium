@@ -22,6 +22,8 @@ import coil3.request.error
 import coil3.request.placeholder
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipDrawable
 import dev.mangareader.R
 import dev.mangareader.app
 import dev.mangareader.databinding.ActivityListBinding
@@ -54,6 +56,23 @@ fun ImageView.loadImage(url: String, source: String?) = load(url) {
 /** "Indonesia", "English"…; multilingual sources have no locale. */
 fun Context.languageName(locale: String): String =
     if (locale.isEmpty()) getString(R.string.multilingual) else java.util.Locale(locale).let { it.getDisplayLanguage(it) }.replaceFirstChar { it.uppercase() }
+
+/** Chip showing the current value of a filter; tapping it opens the choices. */
+fun Context.dropdownChip(title: String, active: Boolean, onClick: () -> Unit) = Chip(this).apply {
+    setChipDrawable(ChipDrawable.createFromAttributes(context, null, 0, R.style.Widget_App_Chip))
+    text = title
+    isCheckable = active
+    isChecked = active
+    isCheckedIconVisible = false
+    isCloseIconVisible = true
+    setCloseIconResource(com.google.android.material.R.drawable.mtrl_dropdown_arrow)
+    setOnClickListener { isChecked = active; onClick() }
+    setOnCloseIconClickListener { onClick() }
+}
+
+fun Context.pick(options: List<String>, onPick: (Int) -> Unit) {
+    AlertDialog.Builder(this).setItems(options.toTypedArray()) { _, i -> onPick(i) }.show()
+}
 
 fun Context.statusName(s: dev.mangareader.data.ReadingStatus): String = getString(
     when (s) {

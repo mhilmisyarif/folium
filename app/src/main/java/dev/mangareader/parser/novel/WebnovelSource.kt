@@ -2,6 +2,7 @@ package dev.mangareader.parser.novel
 
 import android.content.SharedPreferences
 import dev.mangareader.parser.ChapterText
+import dev.mangareader.parser.ListFilter
 import dev.mangareader.parser.Manga
 import dev.mangareader.parser.MangaChapter
 import dev.mangareader.parser.TextSource
@@ -40,7 +41,7 @@ class WebnovelSource(
     override val domain: String get() = domainPrefs.getString(id, null)?.let(::normalizeDomain) ?: defaultDomain
     override val domainPresets = listOf(defaultDomain)
 
-    override suspend fun getList(offset: Int, query: String?): List<Manga> {
+    override suspend fun getList(offset: Int, query: String?, filter: ListFilter): List<Manga> {
         val q = query?.trim().orEmpty()
         if (q.isEmpty()) {
             // The ranking page renders only its first page server-side; later pages need the site's private API.

@@ -19,6 +19,7 @@ import dev.mangareader.R
 import dev.mangareader.app
 import dev.mangareader.data.DownloadEntity
 import dev.mangareader.databinding.ItemSectionBinding
+import dev.mangareader.parser.ListFilter
 import dev.mangareader.parser.Manga
 import dev.mangareader.parser.MangaChapter
 import dev.mangareader.parser.MangaParser
@@ -28,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -40,6 +42,7 @@ class SourceActivity : ListActivity() {
     private lateinit var source: MangaParser
     private val adapter = MangaAdapter(grid = true, onClick = { startActivity(DetailsActivity.intent(this, it.manga)) })
     private var query: String? = null
+    private var filter = ListFilter()
     private var offset = 0
     private var endReached = false
     private var loadJob: Job? = null
@@ -57,6 +60,7 @@ class SourceActivity : ListActivity() {
         }
         binding.searchLayout.isVisible = source.supportsSearch
         binding.search.onSearch { query = it.ifEmpty { null }; reload() }
+        renderFilters()
         binding.list.useGrid()
         binding.list.adapter = adapter
         binding.list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -68,6 +72,55 @@ class SourceActivity : ListActivity() {
         binding.refresh.setOnRefreshListener { reload() }
         reload()
     }
+
+    /** Dropdown chips for type, publication status, genres and sort, for sources that can filter; each shows its current value. */
+    private fun renderFilters() {
+        val o = source.listOptions
+        binding.filtersScroll.isVisible = o != null
+        if (o == null) return
+        binding.filters.removeAllViews()
+        fun add(options: List<String?>, current: String?, active: Boolean, label: (String?) -> String, set: (String?) -> ListFilter) =
+            binding.filters.addView(dropdownChip(label(current), active) {
+                pick(options.map(label)) { i -> filter = set(options[i]); renderFilters(); reload() }
+            })
+        add(listOf(null) + o.types, filter.type, filter.type != null, { t -> t?.let { contentTypeName(it) } ?: getString(R.string.all_types) }) { filter.copy(type = it) }
+        add(listOf(null) + o.states, filter.state, filter.state != null, { s -> s?.let { stateName(it) } ?: getString(R.string.all_statuses) }) { filter.copy(state = it) }
+        val genres = filter.genres
+        val genreLabel = if (genres.size > 1) getString(R.string.genres_selected, genres.size) else genres.firstOrNull() ?: getString(R.string.all_genres)
+        binding.filters.addView(dropdownChip(genreLabel, genres.isNotEmpty()) { chooseGenres(o.genres) })
+        val sort = filter.sort ?: o.sorts.first()
+        add(o.sorts, sort, sort != o.sorts.first(), { sortName(it!!) }) { filter.copy(sort = it) }
+    }
+
+    private fun chooseGenres(all: List<String>) {
+        val chosen = filter.genres.toMutableSet()
+        fun apply(genres: Set<String>) {
+            if (genres == filter.genres) return
+            filter = filter.copy(genres = genres)
+            renderFilters()
+            reload()
+        }
+        AlertDialog.Builder(this).setTitle(R.string.genres)
+            .setMultiChoiceItems(all.toTypedArray(), BooleanArray(all.size) { all[it] in chosen }) { _, i, on -> if (on) chosen += all[i] else chosen -= all[i] }
+            .setPositiveButton(android.R.string.ok) { _, _ -> apply(chosen) }
+            .setNeutralButton(R.string.clear_feed) { _, _ -> apply(emptySet()) }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun stateName(state: String) = getString(
+        when (state) { "ONGOING" -> R.string.state_ongoing; "FINISHED" -> R.string.status_completed; "PAUSED" -> R.string.state_hiatus; else -> R.string.other },
+    )
+
+    private fun sortName(sort: String) = getString(
+        when (sort) {
+            "NEWEST" -> R.string.sort_newest
+            "UPDATED" -> R.string.sort_updated
+            "NEWEST_ASC" -> R.string.sort_oldest
+            "RATING" -> R.string.sort_rating
+            "ALPHABETICAL" -> R.string.sort_title
+            else -> R.string.other
+        },
+    )
 
     override fun onRestart() {
         super.onRestart()
@@ -88,7 +141,7 @@ class SourceActivity : ListActivity() {
         binding.refresh.isRefreshing = true
         loadJob = lifecycleScope.launch {
             try {
-                val page = source.getList(offset, query)
+                val page = source.getList(offset, query, filter)
                 val known = adapter.currentList.mapTo(HashSet()) { it.manga.id }
                 val fresh = page.filter { it.id !in known } // sites may repeat items across pages
                 endReached = fresh.isEmpty()
@@ -102,7 +155,7 @@ class SourceActivity : ListActivity() {
                 // Nothing loaded yet: a full error state offering the site in the browser (Kotatsu); later pages: a dialog.
                 if (adapter.currentList.isEmpty()) showErrorState(e, home) { reload() } else showError(e, home) { loadMore() }
             } finally {
-                binding.refresh.isRefreshing = false
+                if (isActive) binding.refresh.isRefreshing = false // cancelled by reload(): the new load owns the spinner
             }
         }
     }

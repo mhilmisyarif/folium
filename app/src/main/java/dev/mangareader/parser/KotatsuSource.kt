@@ -10,6 +10,7 @@ import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.model.ContentType
 import org.koitharu.kotatsu.parsers.model.MangaListFilter
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
+import org.koitharu.kotatsu.parsers.model.MangaState
 import org.koitharu.kotatsu.parsers.model.RATING_UNKNOWN
 import org.koitharu.kotatsu.parsers.model.SortOrder
 import org.koitharu.kotatsu.parsers.util.generateUid
@@ -46,13 +47,25 @@ class KotatsuSource(
     /** Full chapter objects from the last getDetails; the app only stores url + name. */
     private val chapterCache = ConcurrentHashMap<String, KChapter>()
 
-    override suspend fun getList(offset: Int, query: String?): List<Manga> = withMirrors { list(offset, query) }
+    // shortcut: only DoujinDesu; the library's parsers have getFilterOptions(), which often needs a request.
+    override val listOptions: ListOptions? get() = if (parser !is DoujinDesuParser) null else ListOptions(
+        DoujinDesuParser.TYPES.map { it.name }, DoujinDesuParser.STATES.keys.map { it.name }, DoujinDesuParser.SORTS.keys.map { it.name },
+        DoujinDesuParser.GENRES,
+    )
 
-    private suspend fun list(offset: Int, query: String?): List<Manga> {
+    override suspend fun getList(offset: Int, query: String?, filter: ListFilter): List<Manga> = withMirrors { list(offset, query, filter) }
+
+    private suspend fun list(offset: Int, query: String?, filter: ListFilter): List<Manga> {
         val q = query?.takeIf { it.isNotBlank() }
         val orders = parser.availableSortOrders
-        val order = if (q != null && SortOrder.RELEVANCE in orders) SortOrder.RELEVANCE else orders.first()
-        return parser.getList(offset, order, MangaListFilter(query = q)).map { it.toApp() }
+        val order = filter.sort?.let(SortOrder::valueOf) ?: if (q != null && SortOrder.RELEVANCE in orders) SortOrder.RELEVANCE else orders.first()
+        val kFilter = MangaListFilter(
+            query = q,
+            tags = filter.genres.mapTo(LinkedHashSet(), DoujinDesuParser::tag),
+            types = setOfNotNull(filter.type?.let(ContentType::valueOf)),
+            states = setOfNotNull(filter.state?.let(MangaState::valueOf)),
+        )
+        return parser.getList(offset, order, kFilter).map { it.toApp() }
     }
 
     override suspend fun getDetails(manga: Manga): Manga = withMirrors { details(manga) }
