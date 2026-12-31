@@ -20,23 +20,25 @@ import kotlin.coroutines.resume
  */
 class WebViewFetcher(private val context: Context) {
 
+    /** With [readyJs] (a JS condition) the page is a client-rendered one: returned once the condition holds, images not loaded. */
     @SuppressLint("SetJavaScriptEnabled") // challenge pages require JS
-    suspend fun fetchHtml(url: String, timeoutMs: Long = 30_000): String? = withTimeoutOrNull(timeoutMs) {
+    suspend fun fetchHtml(url: String, readyJs: String? = null, timeoutMs: Long = 30_000): String? = withTimeoutOrNull(timeoutMs) {
         withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { cont ->
                 val main = Handler(Looper.getMainLooper())
                 val web = WebView(context.applicationContext)
                 web.settings.javaScriptEnabled = true
                 web.settings.domStorageEnabled = true
+                web.settings.blockNetworkImage = readyJs != null
                 web.webViewClient = WebViewClient()
                 // Poll instead of waiting for onPageFinished: ad-heavy pages may never "finish", but their DOM
                 // is usable as soon as it is parsed. A challenge page shows first and navigates away once solved.
                 val poll = object : Runnable {
                     override fun run() {
                         if (!cont.isActive) return
-                        web.evaluateJavascript("document.readyState === 'loading' ? null : document.documentElement.outerHTML") { json ->
+                        web.evaluateJavascript("(${readyJs ?: "document.readyState !== 'loading'"}) ? document.documentElement.outerHTML : null") { json ->
                             val html = runCatching { JSONTokener(json).nextValue() as? String }.getOrNull()
-                            if (html != null && "<body" in html && !looksLikeChallenge(html) && cont.isActive) {
+                            if (html != null && "<body" in html && (readyJs != null || !looksLikeChallenge(html)) && cont.isActive) {
                                 cont.resume(html)
                                 main.post { web.destroy() }
                             } else {

@@ -47,6 +47,9 @@ class KotatsuContext(
 
     override suspend fun evaluateJs(baseUrl: String, script: String): String? = web.evaluateJs(baseUrl, script)
 
+    /** HTML of a client-rendered page once [readyJs] holds; null on timeout. */
+    suspend fun renderPage(url: String, readyJs: String): String? = web.fetchHtml(url, readyJs)
+
     override fun getDefaultUserAgent() = userAgent
 
     /** Values from the source's settings screen, else the parser defaults (Kotatsu: SourceSettings). */

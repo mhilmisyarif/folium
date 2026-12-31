@@ -27,7 +27,7 @@ class KotatsuSource(
 ) : MangaParser {
 
     /** Created on first use: building all ~1200 parsers up front would slow startup for nothing. */
-    val parser by lazy { context.newParserInstance(source) }
+    val parser by lazy { if (source == MangaParserSource.DOUJINDESU) DoujinDesuParser(context) else context.newParserInstance(source) }
 
     override val id: String = source.name
     override val name: String get() = source.title
@@ -116,7 +116,11 @@ class KotatsuSource(
     }
 
     /** Manga behind a web link to this source (Kotatsu: LinkResolver), or null when the link is not a title page. */
-    suspend fun resolveLink(link: okhttp3.HttpUrl): Manga? = context.newLinkResolver(link).getManga()?.toApp()
+    suspend fun resolveLink(link: okhttp3.HttpUrl): Manga? {
+        val resolver = context.newLinkResolver(link)
+        // LinkResolver.getManga builds the library's own parser, which would bypass the replacement.
+        return (if (parser is DoujinDesuParser) parser.resolveLink(resolver, link) else resolver.getManga())?.toApp()
+    }
 
     override fun publicUrl(manga: Manga) = manga.publicUrl ?: manga.url.toAbsoluteUrl(parser.domain)
 
